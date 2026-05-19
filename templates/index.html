@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AcadPulse — Pass likelihood</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">AP</div>
+          <div>
+            <h1>AcadPulse predictor</h1>
+            <p>
+              Estimate your chance of clearing the end-term cutoff (final score ≥ {{ pass_threshold }}).
+            </p>
+          </div>
+        </div>
+        <div class="pill" title="Training data file">
+          <span>Trained on</span>
+          <strong style="color: var(--ink)">{{ data_file }}</strong>
+        </div>
+      </header>
+
+      <div class="layout">
+        <main class="card card-pad">
+          {% if error %}
+          <div class="alert" role="alert">{{ error }}</div>
+          {% endif %}
+
+          <form method="post" action="{{ url_for('index') }}" novalidate>
+            <div class="section-label">Profile</div>
+            <div class="grid">
+              <div class="field">
+                <label class="label" for="gender">Gender</label>
+                <select id="gender" name="gender" required>
+                  {% for opt in choices['Gender'] %}
+                  <option value="{{ opt }}" {% if (filled and filled.get('gender') == opt) or (not filled and defaults['gender'] == opt) %}selected{% endif %}>{{ opt }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                <label class="label" for="age">Age</label>
+                {% set age_lo = ranges['Age'][0] %}{% set age_hi = ranges['Age'][1] %}
+                <input
+                  id="age"
+                  name="age"
+                  type="number"
+                  min="{{ age_lo|int }}"
+                  max="{{ age_hi|int }}"
+                  step="1"
+                  required
+                  value="{{ filled.get('age', defaults['age']) if filled else defaults['age'] }}"
+                />
+                <span class="hint">Typical range in data: {{ age_lo|int }}–{{ age_hi|int }}</span>
+              </div>
+              <div class="field" style="grid-column: 1 / -1">
+                <label class="label" for="department">Program / branch</label>
+                <select id="department" name="department" required>
+                  {% for opt in department_options %}
+                  <option value="{{ opt }}" {% if (filled and filled.get('department') == opt) or (not filled and defaults['department'] == opt) %}selected{% endif %}>{{ opt }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="section-label">Academic signals</div>
+            <div class="grid">
+              <div class="field">
+                <label class="label" for="attendance_pct">Attendance (%)</label>
+                {% set r = ranges['Attendance (%)'] %}
+                <input
+                  id="attendance_pct"
+                  name="attendance_pct"
+                  type="number"
+                  min="{{ r[0] }}"
+                  max="{{ r[1] }}"
+                  step="0.01"
+                  required
+                  value="{{ filled.get('attendance_pct', defaults['attendance_pct']) if filled else defaults['attendance_pct'] }}"
+                />
+              </div>
+              <div class="field">
+                <label class="label" for="midterm">ST marks</label>
+                {% set r = ranges['Midterm_Score'] %}
+                <input id="midterm" name="midterm" type="number" min="{{ r[0] }}" max="{{ r[1] }}" step="0.01" required value="{{ filled.get('midterm', defaults['midterm']) if filled else defaults['midterm'] }}" />
+              </div>
+              <div class="field">
+                <label class="label" for="assignments">Project Evaluation Average</label>
+                {% set r = ranges['Assignments_Avg'] %}
+                <input id="assignments" name="assignments" type="number" min="{{ r[0] }}" max="{{ r[1] }}" step="0.01" required value="{{ filled.get('assignments', defaults['assignments']) if filled else defaults['assignments'] }}" />
+              </div>
+              <div class="field">
+                <label class="label" for="quizzes">FA Average</label>
+                {% set r = ranges['Quizzes_Avg'] %}
+                <input id="quizzes" name="quizzes" type="number" min="{{ r[0] }}" max="{{ r[1] }}" step="0.01" required value="{{ filled.get('quizzes', defaults['quizzes']) if filled else defaults['quizzes'] }}" />
+              </div>
+              <div class="field">
+                <label class="label" for="participation">Participation score</label>
+                {% set r = ranges['Participation_Score'] %}
+                <input id="participation" name="participation" type="number" min="{{ r[0] }}" max="{{ r[1] }}" step="0.01" required value="{{ filled.get('participation', defaults['participation']) if filled else defaults['participation'] }}" />
+              </div>
+              <div class="field">
+                <label class="label" for="projects">Projects / lab performance</label>
+                {% set r = ranges['Projects_Score'] %}
+                <input id="projects" name="projects" type="number" min="{{ r[0] }}" max="{{ r[1] }}" step="0.01" required value="{{ filled.get('projects', defaults['projects']) if filled else defaults['projects'] }}" />
+              </div>
+            </div>
+
+            <div class="section-label">Context</div>
+            <div class="grid">
+              <div class="field">
+                <label class="label" for="study_hours">Study hours per week</label>
+                {% set r = ranges['Study_Hours_per_Week'] %}
+                <input id="study_hours" name="study_hours" type="number" min="{{ r[0] }}" max="{{ r[1] }}" step="0.1" required value="{{ filled.get('study_hours', defaults['study_hours']) if filled else defaults['study_hours'] }}" />
+              </div>
+              <div class="field">
+                <label class="label" for="sleep">Sleep hours per night</label>
+                {% set r = ranges['Sleep_Hours_per_Night'] %}
+                <input id="sleep" name="sleep" type="number" min="{{ r[0] }}" max="{{ r[1] }}" step="0.1" required value="{{ filled.get('sleep', defaults['sleep']) if filled else defaults['sleep'] }}" />
+              </div>
+              <div class="field">
+                <label class="label" for="stress">Stress level (1–10)</label>
+                {% set r = ranges['Stress_Level (1-10)'] %}
+                <input id="stress" name="stress" type="number" min="{{ r[0]|int }}" max="{{ r[1]|int }}" step="1" required value="{{ filled.get('stress', defaults['stress']) if filled else defaults['stress'] }}" />
+                <span class="hint">1 = low stress, 10 = high stress (not “academic score”).</span>
+              </div>
+              <div class="field">
+                <label class="label" for="extracurricular">Extracurricular activities</label>
+                <select id="extracurricular" name="extracurricular" required>
+                  {% for opt in choices['Extracurricular_Activities'] %}
+                  <option value="{{ opt }}" {% if (filled and filled.get('extracurricular') == opt) or (not filled and defaults['extracurricular'] == opt) %}selected{% endif %}>{{ opt }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                <label class="label" for="internet">Internet access at home</label>
+                <select id="internet" name="internet" required>
+                  {% for opt in choices['Internet_Access_at_Home'] %}
+                  <option value="{{ opt }}" {% if (filled and filled.get('internet') == opt) or (not filled and defaults['internet'] == opt) %}selected{% endif %}>{{ opt }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                <label class="label" for="parent_education">Parent education level</label>
+                <select id="parent_education" name="parent_education" required>
+                  {% for opt in choices['Parent_Education_Level'] %}
+                  <option value="{{ opt }}" {% if (filled and filled.get('parent_education') == opt) or (not filled and defaults['parent_education'] == opt) %}selected{% endif %}>{{ opt }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                <label class="label" for="family_income">Family income level</label>
+                <select id="family_income" name="family_income" required>
+                  {% for opt in choices['Family_Income_Level'] %}
+                  <option value="{{ opt }}" {% if (filled and filled.get('family_income') == opt) or (not filled and defaults['family_income'] == opt) %}selected{% endif %}>{{ opt }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="row-actions">
+              <button class="primary" type="submit">Estimate pass likelihood</button>
+            </div>
+          </form>
+        </main>
+
+        <aside class="side-stack">
+          <div class="card result">
+            <p class="eyebrow">Result</p>
+            {% if result %}
+            <p class="big">{{ result.pass_prob }}%</p>
+            <p class="tagline">Estimated probability of meeting the end-term cutoff (≥ {{ result.threshold }}).</p>
+            <p class="tagline" style="margin-top: 0.35rem; font-size: 0.82rem; color: var(--muted)">
+              In this Kaggle sample, early internals and attendance only weakly track the final exam, so pass
+              % often stays in a moderate band even when your inputs look strong. Use
+              <strong>profile strength</strong> below to see how your academics compare to everyone in the training file.
+            </p>
+            <div class="meter" aria-hidden="true"><i style="width: {{ result.pass_prob }}%"></i></div>
+            {% if result.pred_pass %}
+            <div class="badge pass">Likely to pass (≥50% predicted probability)</div>
+            {% else %}
+            <div class="badge risk">At risk on model threshold (&lt;50% predicted probability)</div>
+            {% endif %}
+
+            {% if result.profile_strength_pct is not none %}
+            <div class="risk-row" style="margin-top: 0.75rem">
+              <p class="eyebrow-inline">Profile strength (early academics)</p>
+              <span class="badge medium">{{ result.profile_strength_pct }}%</span>
+            </div>
+            <p class="tagline" style="margin-top: 0.35rem; font-size: 0.82rem">
+              Mean of ST marks, attendance, FA, participation, projects, and project-evaluation average vs the training
+              cohort (higher means you typed a stronger early profile than more students in the CSV).
+            </p>
+            {% endif %}
+
+            <div class="risk-row">
+              <p class="eyebrow-inline">K-Means risk group</p>
+              {% if result.risk_group == 'high-risk' %}
+              <span class="badge risk">High risk</span>
+              {% elif result.risk_group == 'medium-risk' %}
+              <span class="badge medium">Medium risk</span>
+              {% else %}
+              <span class="badge pass">Low risk</span>
+              {% endif %}
+            </div>
+            <p class="tagline" style="margin-top: 0.5rem; font-size: 0.82rem">
+              Based on k=3 clustering of your numeric profile (same features as the coursework notebook). Labels use historical pass rates per cluster.
+            </p>
+
+            {% if result.recommendations %}
+            <div class="recs-card">
+              <h3>Recommendations</h3>
+              <ul class="recs">
+                {% for line in result.recommendations %}
+                <li>{{ line }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% endif %}
+            {% else %}
+            <p class="big" style="font-size: 1.35rem; font-weight: 700">Waiting for input</p>
+            <p class="tagline">Submit the form to see your estimated pass likelihood.</p>
+            {% endif %}
+          </div>
+
+          <div class="card info">
+            <strong>Heads up</strong><br />
+            This is a coursework-style model for exploration only. It is not an official academic prediction. Real outcomes depend on many factors not captured here.
+          </div>
+        </aside>
+      </div>
+
+      <p class="footer">AcadPulse · Early semester performance predictor · India-focused programs</p>
+    </div>
+  </body>
+</html>
